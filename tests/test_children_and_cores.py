@@ -46,9 +46,10 @@ def test_counts_the_workers_cpu_after_they_exit(pool_logs):
     logs, _ = pool_logs
     # The pool is gone by the last sample, and its CPU time is still counted. Each worker's
     # last interval may be missed (see _sample_children), so allow one interval per worker
-    # and some slack for a loaded machine. Not zero children at the end: under spawn,
-    # multiprocessing leaves its resource tracker process running.
-    assert logs.n_children.iloc[-1] < N_WORKERS
+    # and some slack for a loaded machine. Not zero children at the end: multiprocessing can
+    # leave helper processes running (the resource tracker; the forkserver, the default start
+    # method on Linux from Python 3.14), so check only that the workers went away.
+    assert logs.n_children.iloc[-1] <= logs.n_children.max() - N_WORKERS
     assert logs.cpu_times_children.iloc[-1] > N_WORKERS * (WORK - 0.05) * 0.7
     # Cumulative, so it never goes down
     assert (logs.cpu_times_children.diff().dropna() >= -1e-9).all()
