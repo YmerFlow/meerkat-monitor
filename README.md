@@ -1,6 +1,6 @@
 # meerkat-monitor
 
-A small monitoring class built around psutil. It records the CPU, RAM and GPU use of the current Python process between starting and stopping the monitor, so you can see afterwards what a run cost and when.
+A small monitoring class built around psutil. It records the CPU, RAM and GPU use of the current Python process and its child processes between starting and stopping the monitor, so you can see afterwards what a run cost and when.
 
 The name: in a group of meerkats, one stands sentry while the rest get on with foraging, and calls out when something is coming. This package does the same job for your code, from a background thread.
 
@@ -59,7 +59,7 @@ with resource_monitor() as monitor:
 monitor.get_section_summary()
 ```
 
-`get_section_summary()` returns one row per section with its duration in seconds, peak memory and memory change in GiB, and its share of the total time.
+`get_section_summary()` returns one row per section with its duration in seconds, peak memory and memory change in GiB, the cores' worth of CPU it used on average, and its share of the total time.
 
 ### Plots and logs
 
@@ -73,7 +73,25 @@ and the logs as a pandas DataFrame with `monitor_info = monitor.get_logs()`:
 
 `memory_rss` is the resident memory in GiB. The `cpu_times_*` columns are cumulative CPU seconds, and `elapsed_time` is seconds since the first sample. Export the logs with any pandas writer, for example `monitor_info.to_csv('monitor_log.csv', index=False)`.
 
-See the example notebook in `example_notebooks/` for a fuller walk-through.
+See the example notebook in `example_notebooks/` for a fuller walk-through: NumPy, a process pool, PyTorch on a GPU and JAX, each in its own section.
+
+### Child processes and CPU cores
+
+Many libraries do their heavy work in other processes: a `multiprocessing.Pool`, joblib workers, a solver started as a subprocess. The monitor follows them by default and adds:
+
+- `n_children`, `memory_rss_children` (their resident memory summed, in GiB) and `cpu_times_children` (their cumulative CPU seconds). Children of children are included, and a child's CPU time is kept after it exits, so pool workers that come and go are still counted.
+- `memory_rss_job`: the memory of this process and its children together, in GiB.
+- `cpu_cores_busy`: how many cores' worth of CPU this process and its children used over each sampling interval. 4.0 means four cores kept fully busy.
+- `machine_core<i>_pct`: how busy each core of the machine was, in percent. This is the whole machine, other programs included: the operating system moves processes between cores, so which cores your job used cannot be told apart.
+
+Here is `plot_logs()` for an AEM inversion with simpeg, which runs its forward modeling and Jacobian in a pool of 4 worker processes. The process itself sits at one core and then almost idle; the workers do nearly all the work, and the per-core strip shows them moving between the machine's cores:
+
+![plot_logs with child processes and per-core use](https://raw.githubusercontent.com/YmerFlow/meerkat-monitor/master/docs/images/plot_logs_children.png)
+
+`ResourceMonitor(children=False)` and `ResourceMonitor(per_core=False)` turn these off. Two things to know:
+
+- Child memory is each child's resident memory added up, so memory the processes share is counted more than once and the total reads high.
+- Work a child does after its last sample is not counted, so children that live for only a few sampling intervals are undercounted. Use a shorter `logging_interval` for pools of short tasks.
 
 ### GPUs
 

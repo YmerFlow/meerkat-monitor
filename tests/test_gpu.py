@@ -14,7 +14,7 @@ import pytest
 
 from meerkat_monitor import ResourceMonitor, gpu
 
-from helpers import FAST_INTERVAL, SAMPLE_WINDOW, drain
+from helpers import FAST_INTERVAL, SAMPLE_WINDOW, drain, panels
 
 GIB = 1024 ** 3
 
@@ -96,12 +96,14 @@ def test_plot_adds_gpu_memory_and_utilization_panels(sampled_gpu_monitor):
     before = plt.get_fignums()
     sampled_gpu_monitor.plot_logs()
     fig = plt.figure((set(plt.get_fignums()) - set(before)).pop())
-    assert len(fig.axes) == 6
-    assert fig.axes[4].get_ylabel() == 'GPU memory (GiB)'
+    # Memory, memory change, cpu times, cpu times change, cores busy, per-core strip, then GPU
+    axs = panels(fig)
+    assert len(axs) == 8
+    assert axs[6].get_ylabel() == 'GPU memory (GiB)'
     # the device total is a constant and is left off the memory panel
-    assert [ln.get_label() for ln in fig.axes[4].lines] == ['nvidia0_mem_used_gib']
-    assert fig.axes[5].get_ylabel() == 'GPU utilization (%)'
-    assert fig.axes[-1].get_xlabel() == 'elapsed_time (s)'
+    assert [ln.get_label() for ln in axs[6].lines] == ['nvidia0_mem_used_gib']
+    assert axs[7].get_ylabel() == 'GPU utilization (%)'
+    assert axs[-1].get_xlabel() == 'elapsed_time (s)'
 
 
 def test_section_summary_has_gpu_memory_peaks(fake_sources):

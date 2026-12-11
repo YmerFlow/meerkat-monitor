@@ -12,6 +12,25 @@ SAMPLE_WINDOW = 0.2
 JOIN_TIMEOUT = 5.0
 
 
+def panels(fig):
+    """The plot panels of a plot_logs() figure, without the colorbar of the per-core strip."""
+    return [ax for ax in fig.axes if ax.get_label() != '<colorbar>']
+
+
+def burn(seconds):
+    """Keep one core busy for ``seconds`` [s] and hold some memory; a pool worker task.
+
+    Module level, so a multiprocessing pool can import it under the spawn start method.
+    """
+    import time
+    block = bytearray(50 * 1024 ** 2)   # 50 MiB held while working
+    end = time.perf_counter() + seconds
+    x = 0
+    while time.perf_counter() < end:
+        x += 1
+    return len(block) + x * 0
+
+
 def drain(monitor, timeout=JOIN_TIMEOUT):
     """Stop a running monitor and wait for its sampling thread to actually exit.
 
