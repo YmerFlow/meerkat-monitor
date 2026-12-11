@@ -2,6 +2,24 @@
 
 Notable changes to meerkat-monitor, newest first. Versions follow the release tags (`v<version>`) and the PyPI releases. When releasing, change the version's "unreleased" to the release date and use its section as the GitHub release notes.
 
+## 0.4.0 - unreleased
+
+### Added
+
+- Child processes are monitored, on by default; `ResourceMonitor(children=False)` turns it off. Libraries that do their heavy work in a `multiprocessing.Pool` (simpeg's forward modeling and Jacobian, for one) run it in child processes, which a monitor of the calling process alone does not see: on a simpeg inversion of an AEM line, the pool workers used about 95% of the CPU time. New columns: `n_children`, `memory_rss_children` [GiB] and `cpu_times_children` [s]. A child's CPU time is kept after it exits, so workers that come and go with each pool call are still counted.
+- `cpu_cores_busy`: how many cores' worth of CPU this process and its children used over each sampling interval.
+- The machine's per-core CPU use, on by default; `ResourceMonitor(per_core=False)` turns it off. Columns `machine_core<i>_pct` [%]. This covers the whole machine, since the operating system moves processes between cores and which cores a process used cannot be told.
+- `plot_logs()` adds child processes to the memory and CPU panels, a cores-busy panel, and the per-core use as a strip. `get_section_summary()` adds `mean_cpu_cores_busy` and, with children, `peak_rss_children_gb`.
+
+### Changed
+
+- `plot_logs()` panel labels are shorter and give their units, and the default figure height grows with the number of panels.
+
+### Known limits
+
+- Child memory is each child's resident memory summed, so pages shared between processes are counted more than once and the total reads high.
+- Work a child does after its last sample is not counted, so children that live only a few sampling intervals are undercounted. Sample faster for pools of short tasks.
+
 ## 0.3.0 - 2026-12-04
 
 ### Added
