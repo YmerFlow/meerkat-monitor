@@ -2,7 +2,7 @@
 
 Notable changes to meerkat-monitor, newest first. Versions follow the release tags (`v<version>`) and the PyPI releases. When releasing, change the version's "unreleased" to the release date and use its section as the GitHub release notes.
 
-## 0.4.0 - unreleased
+## 0.4.0 - 2026-12-11
 
 ### Added
 
