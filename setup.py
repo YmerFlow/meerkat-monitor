@@ -8,7 +8,7 @@ with open(os.path.join(here, "README.md"), encoding="utf-8") as f:
     long_description = f.read()
 
 setup(name='meerkat-monitor',
-      version='0.4.0',
+      version='0.4.1',
       url='https://github.com/YmerFlow/meerkat-monitor',
       author='Benjamin Bloss',
       author_email='benjamin@blossgeo.com',

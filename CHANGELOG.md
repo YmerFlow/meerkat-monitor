@@ -2,6 +2,12 @@
 
 Notable changes to meerkat-monitor, newest first. Versions follow the release tags (`v<version>`) and the PyPI releases. When releasing, change the version's "unreleased" to the release date and use its section as the GitHub release notes.
 
+## 0.4.1 - 2026-12-11
+
+### Changed
+
+- The README has a meerkat icon at the top (`docs/images/meerkat_icon.svg` and `.png`), so the project page on PyPI shows it too. No code changes.
+
 ## 0.4.0 - 2026-12-11
 
 ### Added
