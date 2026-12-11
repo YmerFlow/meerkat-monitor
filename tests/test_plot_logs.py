@@ -58,7 +58,8 @@ def test_children_add_lines_to_the_memory_and_cpu_panels(sampled_monitor):
     sampled_monitor.plot_logs()
 
     axs = panels(new_figure(before))
-    assert [ln.get_label() for ln in axs[0].lines] == ['this process', 'child processes']
+    assert [ln.get_label() for ln in axs[0].lines] == ['this process', 'child processes',
+                                                       'this process + children']
     assert 'child processes' in [ln.get_label() for ln in axs[2].lines]
     assert [ln.get_label() for ln in axs[4].lines] == ['this process + children', 'this process']
 

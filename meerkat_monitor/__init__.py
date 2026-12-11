@@ -241,7 +241,8 @@ class ResourceMonitor(Thread):
 
         Each row also has ``mean_cpu_cores_busy``: the cores' worth of CPU this process and its
         children used on average within the section [cores]. With ``children``,
-        ``peak_rss_children_gb`` is the children's highest summed memory [GiB]. When GPU columns
+        ``peak_rss_children_gb`` is the children's highest summed memory and ``peak_rss_job_gb``
+        the highest of this process and its children together [GiB]. When GPU columns
         were sampled, each GPU memory column ``<col>_gib`` adds a ``peak_<col>_gib`` column: its
         highest value [GiB] within the section.
         """
@@ -264,6 +265,7 @@ class ResourceMonitor(Thread):
             }
             if 'memory_rss_children' in logs:
                 row['peak_rss_children_gb'] = w.memory_rss_children.max() if len(w) else np.nan
+                row['peak_rss_job_gb'] = w.memory_rss_job.max() if len(w) else np.nan
             # Highest GPU memory in the section, per GPU memory column
             for c in gpu_mem_columns:
                 row[f'peak_{c}'] = w[c].max() if len(w) else np.nan
@@ -283,7 +285,8 @@ class ResourceMonitor(Thread):
             ``cpu_times_system`` and ``cpu_times_total`` (this process's cumulative CPU time
             [s]), the UTC date and time, and ``cpu_cores_busy``: cores' worth of CPU used by this
             process and its children over the interval before each sample [cores], NaN in the
-            first row.
+            first row, and ``memory_rss_job``: resident memory of this process and its children
+            together [GiB].
 
             With ``children``: ``n_children``, ``memory_rss_children`` (their resident memory
             summed [GiB]; shared pages are counted once per child, so it reads high) and
@@ -326,6 +329,9 @@ class ResourceMonitor(Thread):
             # CPU seconds used / wall seconds passed. NaN in the first row, which has no interval.
             job_cpu = monitor_info.cpu_times_total + monitor_info.get('cpu_times_children', 0)
             monitor_info['cpu_cores_busy'] = job_cpu.diff() / monitor_info.epoch_time.diff()
+            # Memory of this process and its children together [GiB]
+            monitor_info['memory_rss_job'] = (monitor_info.memory_rss
+                                              + monitor_info.get('memory_rss_children', 0))
 
         # GPU columns, one per value any GPU source reported. A source that starts mid-run (torch
         # first used after the monitor started) leaves NaN in its columns for the earlier rows.
@@ -361,10 +367,11 @@ class ResourceMonitor(Thread):
 
         fig, axs = plt.subplots(nrows=nrows, ncols=1, sharex=True,
                                 figsize=figsize or (10, 1.6 * nrows))
-        # Memory: this process, and its children when sampled (memory_rss is in GiB)
+        # Memory: this process, and its children and both together when sampled (GiB)
         axs[0].plot(t, monitor_info.memory_rss, label="this process", c='blue')
         if has_children:
             axs[0].plot(t, monitor_info.memory_rss_children, label="child processes", c='purple')
+            axs[0].plot(t, monitor_info.memory_rss_job, label="this process + children", c='red')
             axs[0].legend()
         axs[0].set_ylabel("memory (GiB)")
 

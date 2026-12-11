@@ -73,13 +73,14 @@ and the logs as a pandas DataFrame with `monitor_info = monitor.get_logs()`:
 
 `memory_rss` is the resident memory in GiB. The `cpu_times_*` columns are cumulative CPU seconds, and `elapsed_time` is seconds since the first sample. Export the logs with any pandas writer, for example `monitor_info.to_csv('monitor_log.csv', index=False)`.
 
-See the example notebook in `example_notebooks/` for a fuller walk-through.
+See the example notebook in `example_notebooks/` for a fuller walk-through: NumPy, a process pool, PyTorch on a GPU and JAX, each in its own section.
 
 ### Child processes and CPU cores
 
 Many libraries do their heavy work in other processes: a `multiprocessing.Pool`, joblib workers, a solver started as a subprocess. The monitor follows them by default and adds:
 
 - `n_children`, `memory_rss_children` (their resident memory summed, in GiB) and `cpu_times_children` (their cumulative CPU seconds). Children of children are included, and a child's CPU time is kept after it exits, so pool workers that come and go are still counted.
+- `memory_rss_job`: the memory of this process and its children together, in GiB.
 - `cpu_cores_busy`: how many cores' worth of CPU this process and its children used over each sampling interval. 4.0 means four cores kept fully busy.
 - `machine_core<i>_pct`: how busy each core of the machine was, in percent. This is the whole machine, other programs included: the operating system moves processes between cores, so which cores your job used cannot be told apart.
 

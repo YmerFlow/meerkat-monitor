@@ -7,9 +7,10 @@ Notable changes to meerkat-monitor, newest first. Versions follow the release ta
 ### Added
 
 - Child processes are monitored, on by default; `ResourceMonitor(children=False)` turns it off. Libraries that do their heavy work in a `multiprocessing.Pool` (simpeg's forward modeling and Jacobian, for one) run it in child processes, which a monitor of the calling process alone does not see: on a simpeg inversion of an AEM line, the pool workers used about 95% of the CPU time. New columns: `n_children`, `memory_rss_children` [GiB] and `cpu_times_children` [s]. A child's CPU time is kept after it exits, so workers that come and go with each pool call are still counted.
-- `cpu_cores_busy`: how many cores' worth of CPU this process and its children used over each sampling interval.
+- `cpu_cores_busy`: how many cores' worth of CPU this process and its children used over each sampling interval, and `memory_rss_job`: the resident memory of this process and its children together [GiB].
 - The machine's per-core CPU use, on by default; `ResourceMonitor(per_core=False)` turns it off. Columns `machine_core<i>_pct` [%]. This covers the whole machine, since the operating system moves processes between cores and which cores a process used cannot be told.
-- `plot_logs()` adds child processes to the memory and CPU panels, a cores-busy panel, and the per-core use as a strip. `get_section_summary()` adds `mean_cpu_cores_busy` and, with children, `peak_rss_children_gb`.
+- `plot_logs()` adds child processes to the memory and CPU panels, a cores-busy panel, and the per-core use as a strip. `get_section_summary()` adds `mean_cpu_cores_busy` and, with children, `peak_rss_children_gb` and `peak_rss_job_gb`.
+- The example notebook now covers sections, a process pool, PyTorch on a GPU and JAX, with its workloads in `example_notebooks/example_workloads.py`.
 
 ### Changed
 

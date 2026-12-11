@@ -61,6 +61,13 @@ def test_cores_busy_includes_the_workers(pool_logs):
     row = summary.set_index('section').loc['pool']
     assert row.mean_cpu_cores_busy > 1.0
     assert row.peak_rss_children_gb > N_WORKERS * 50 / 1024
+    assert row.peak_rss_job_gb >= row.peak_rss_children_gb
+
+
+def test_job_memory_is_process_plus_children(sampled_monitor):
+    logs = sampled_monitor.get_logs()
+    assert logs.memory_rss_job.tolist() == pytest.approx(
+        (logs.memory_rss + logs.memory_rss_children).tolist())
 
 
 def test_cores_busy_is_cpu_seconds_per_wall_second(sampled_monitor):
@@ -77,6 +84,8 @@ def test_no_child_columns_when_turned_off():
     time.sleep(SAMPLE_WINDOW)
     logs = drain(m).get_logs()
     assert not {'n_children', 'memory_rss_children', 'cpu_times_children'} & set(logs.columns)
+    # Job memory is then this process alone
+    assert logs.memory_rss_job.tolist() == pytest.approx(logs.memory_rss.tolist())
     # Cores busy is then this process alone
     expected = logs.cpu_times_total.diff() / logs.epoch_time.diff()
     assert logs.cpu_cores_busy.iloc[1:].tolist() == pytest.approx(expected.iloc[1:].tolist())
