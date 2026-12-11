@@ -1,5 +1,9 @@
 # meerkat-monitor
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/YmerFlow/meerkat-monitor/master/docs/images/meerkat_icon.png" alt="A pixel-art meerkat standing sentry over a green grid" width="160">
+</p>
+
 A small monitoring class built around psutil. It records the CPU, RAM and GPU use of the current Python process and its child processes between starting and stopping the monitor, so you can see afterwards what a run cost and when.
 
 The name: in a group of meerkats, one stands sentry while the rest get on with foraging, and calls out when something is coming. This package does the same job for your code, from a background thread.
