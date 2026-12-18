@@ -2,6 +2,14 @@
 
 Notable changes to meerkat-monitor, newest first. Versions follow the release tags (`v<version>`) and the PyPI releases. When releasing, change the version's "unreleased" to the release date and use its section as the GitHub release notes.
 
+## 0.4.2 - unreleased
+
+### Fixed
+
+- Child CPU time (`cpu_times_children`, and with it `cpu_cores_busy`) was undercounted when the work ran in short-lived child processes, such as a new `multiprocessing.Pool` for every call: a child's CPU after its last sample was lost when it exited, and a child that lived less than one sampling interval was never counted. simpeg's stitched 1D simulation opens a pool for every forward and Jacobian. On a synthetic check (8 workers, 0.5 s interval, a pool per call) 0.4.1 missed 37% of the children's CPU; 0.4.2 misses none. On Linux and macOS the CPU of exited children now comes from the operating system's own total (`getrusage(RUSAGE_CHILDREN)`), added to the live children's CPU from psutil.
+- Under WSL2, child CPU could be counted twice: the start time psutil reports for a process can flip between two values a second apart there, which made a live child look like an exited one plus a new one. Seen as `cpu_cores_busy` of 39-155 cores on a 22-thread machine. The new method keeps no per-child record of exited children, so this cannot happen.
+- Windows has no `resource` module and keeps the 0.4.1 method, with its undercount for short-lived children.
+
 ## 0.4.1 - 2026-12-11
 
 ### Changed

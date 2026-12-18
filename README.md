@@ -95,7 +95,7 @@ Here is `plot_logs()` for an AEM inversion with simpeg, which runs its forward m
 `ResourceMonitor(children=False)` and `ResourceMonitor(per_core=False)` turn these off. Two things to know:
 
 - Child memory is each child's resident memory added up, so memory the processes share is counted more than once and the total reads high.
-- Work a child does after its last sample is not counted, so children that live for only a few sampling intervals are undercounted. Use a shorter `logging_interval` for pools of short tasks.
+- On Linux and macOS, the CPU time of children that have exited comes from the operating system's own total, so it is exact however short-lived they are. Windows has no such total: there a child's work after its last sample is not counted, so children that live for only a few sampling intervals are undercounted. Use a shorter `logging_interval` for pools of short tasks on Windows.
 
 ### GPUs
 

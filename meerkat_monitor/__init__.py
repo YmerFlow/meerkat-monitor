@@ -7,6 +7,11 @@ from threading import Thread
 
 import contextlib
 
+try:
+    import resource      # Linux and macOS: the OS's own CPU total of collected child processes
+except ImportError:      # Windows has no resource module
+    resource = None
+
 from . import gpu as _gpu
 
 @contextlib.contextmanager
@@ -66,7 +71,9 @@ class ResourceMonitor(Thread):
         self.children = children
         self.per_core = per_core
         self._child_cpu = {}     # (pid, create time) of each live child -> its CPU time [s] when last seen
-        self._exited_cpu = 0.0   # CPU time [s] of children that have exited, as last seen
+        self._exited_cpu = 0.0   # Windows only: CPU time [s] of exited children, as last seen
+        self._reaped_cpu0 = 0.0  # OS total of collected children's CPU [s] when monitoring started
+        self._children_cpu = 0.0 # highest children's CPU total so far [s]; the column never dips
         self._core_times = None  # previous per-core psutil.cpu_times(percpu=True) reading
 
     # Kept so existing callers that read these keep working.
@@ -94,6 +101,8 @@ class ResourceMonitor(Thread):
         # Per-core use is a difference between two readings; take the first one now
         if self.per_core:
             self._core_times = psutil.cpu_times(percpu=True)
+        # Children collected before monitoring started are not this run's; count from here
+        self._reaped_cpu0 = _reaped_cpu()
         self.start()  # Thread automatically calls run()
 
     def stop_logging(self, join=True, timeout=None):
@@ -134,17 +143,26 @@ class ResourceMonitor(Thread):
 
         Children of children are included. Memory is the sum of the live children's resident
         memory, which counts pages they share with this process or each other once per child,
-        so it reads high. CPU time is that of the live children plus, for children that have
-        exited, the CPU time they had used when last sampled: work a child does after its last
-        sample is not counted, so children that live only a few sampling intervals are
-        undercounted.
+        so it reads high.
+
+        CPU time is that of the live children (from psutil) plus that of the children that have
+        exited and been collected since monitoring started. On Linux and macOS the second part
+        is the operating system's own total (``getrusage(RUSAGE_CHILDREN)``), so it is exact
+        however short-lived the children are; a child moves from the live sum to that total, at
+        its full CPU time, when it is collected. A child that has exited but is not yet
+        collected is briefly in neither, so the total is held at its highest value so far.
+        Windows has no such total: there an exited child counts with the CPU time it had at its
+        last sample, so short-lived children are undercounted.
         """
-        seen = {}       # (pid, create time) -> CPU time [s], for the children alive now
+        seen = {}       # child key -> CPU time [s], for the children alive now
         rss = 0         # bytes
         for child in self.kernel_process.children(recursive=True):
             try:
-                # pid alone can be reused by a later process; pid + start time cannot
-                key = (child.pid, child.create_time())
+                # With the OS total, a child's key only has to tell live children apart, and
+                # its pid does. Windows tracks exited children too, where a pid can be reused,
+                # so there it is pid + start time. (Under WSL2 the start time psutil reports
+                # can flip between two values, so it must not be the key there.)
+                key = child.pid if resource is not None else (child.pid, child.create_time())
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 continue
             try:
@@ -161,14 +179,25 @@ class ResourceMonitor(Thread):
                 continue
             seen[key] = t.user + t.system
             rss += child_rss
-        # Children seen last time and gone now: keep the CPU time they had used by then
-        for key, cpu in self._child_cpu.items():
-            if key not in seen:
-                self._exited_cpu += cpu
+        live_cpu = sum(seen.values())
+        if resource is not None:
+            # Exited children: their full CPU time once collected, from the OS. No per-child
+            # bookkeeping, so nothing is lost when a child exits between samples and nothing
+            # is counted twice if a child's reported start time changes (seen under WSL2).
+            total = (_reaped_cpu() - self._reaped_cpu0) + live_cpu
+        else:
+            # Windows: children seen last time and gone now keep the CPU time they had then
+            for key, cpu in self._child_cpu.items():
+                if key not in seen:
+                    self._exited_cpu += cpu
+            total = self._exited_cpu + live_cpu
         self._child_cpu = seen
+        # Cumulative, so it never goes down: an exited child that is not yet collected is
+        # briefly in neither part of the total
+        self._children_cpu = max(self._children_cpu, total)
         return {'n_children': len(seen),
                 'memory_rss_children': rss / GIB,
-                'cpu_times_children': self._exited_cpu + sum(seen.values())}
+                'cpu_times_children': self._children_cpu}
 
     def _sample_cores(self):
         """How busy each CPU core of the machine was since the last sample [%], as columns."""
@@ -290,8 +319,8 @@ class ResourceMonitor(Thread):
 
             With ``children``: ``n_children``, ``memory_rss_children`` (their resident memory
             summed [GiB]; shared pages are counted once per child, so it reads high) and
-            ``cpu_times_children`` (their cumulative CPU time [s]; work a child does after its
-            last sample is not counted).
+            ``cpu_times_children`` (their cumulative CPU time [s]; exact for children that
+            have exited and been collected on Linux and macOS, see ``_sample_children``).
 
             With ``per_core``: ``machine_core<i>_pct``, how busy each core of the machine was
             over the interval before each sample [%], whatever was running on it.
@@ -437,6 +466,14 @@ class ResourceMonitor(Thread):
 
         plt.tight_layout()
         plt.show()
+
+
+def _reaped_cpu():
+    """CPU time [s] of this process's exited children it has collected, from the OS; 0 on Windows."""
+    if resource is None:
+        return 0.0
+    r = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return r.ru_utime + r.ru_stime
 
 
 def _busy_pct(before, after):
