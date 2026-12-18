@@ -6,14 +6,17 @@ alone does not see.
 """
 
 import collections
+import contextlib
 import multiprocessing
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import psutil
 import pytest
 
-from meerkat_monitor import ResourceMonitor, _busy_pct
+import meerkat_monitor
+from meerkat_monitor import ResourceMonitor, _busy_pct, _reaped_cpu
 
 from helpers import FAST_INTERVAL, SAMPLE_WINDOW, burn, drain
 
@@ -121,3 +124,65 @@ def test_busy_pct_leaves_out_iowait_and_guest():
     before = T(0, 0, 0, 0, 0, 0)
     after = T(4, 0, 3, 3, 2, 0)
     assert _busy_pct(before, after) == pytest.approx(100 * 4 / 10)
+
+
+# --- Child CPU against the operating system's own count (0.4.2 fix) ---
+
+needs_os_total = pytest.mark.skipif(meerkat_monitor.resource is None,
+                                    reason='no resource module (Windows): no OS total to compare')
+
+
+@needs_os_total
+def test_a_new_pool_per_call_is_counted_in_full():
+    """Short-lived workers, each living less than one sampling interval, all counted.
+
+    0.4.1 kept a child's CPU only as of its last sample, so this missed most of it.
+    """
+    os_before = _reaped_cpu()
+    m = ResourceMonitor(logging_interval=0.5, per_core=False)     # longer than each pool lives
+    m.start_logging()
+    for _ in range(4):
+        with multiprocessing.Pool(N_WORKERS) as pool:             # a new pool for every call
+            pool.map(burn, [0.3] * N_WORKERS)
+    time.sleep(0.7)                                               # a sample after the last pool
+    logs = drain(m).get_logs()
+    os_total = _reaped_cpu() - os_before                          # CPU [s] of the collected workers
+    assert os_total > 0.5
+    # Exact up to the CPU of any helper process still alive at the end (resource tracker,
+    # forkserver), which is counted live by the monitor and not yet by the OS
+    assert logs.cpu_times_children.iloc[-1] == pytest.approx(os_total, rel=0.1)
+
+
+class _FakeChild:
+    """A live child whose reported start time flips on every read, as psutil's does under WSL2."""
+
+    def __init__(self, pid, cpu):
+        self.pid, self.cpu, self._reads = pid, cpu, 0
+
+    def create_time(self):
+        self._reads += 1
+        return 1000.0 + self._reads % 2                           # [s since 1970], flips by 1 s
+
+    def oneshot(self):
+        return contextlib.nullcontext()
+
+    def cpu_times(self):
+        return SimpleNamespace(user=self.cpu, system=0.0)         # [s]
+
+    def memory_info(self):
+        return SimpleNamespace(rss=100 * 1024 ** 2)               # [bytes]
+
+
+@needs_os_total
+def test_a_flipping_start_time_is_not_counted_twice():
+    """Two live children, start times flipping: child CPU stays their CPU, never double it."""
+    kids = [_FakeChild(101, 2.0), _FakeChild(102, 3.0)]
+    m = ResourceMonitor(per_core=False)
+    m.kernel_process = SimpleNamespace(children=lambda recursive=True: kids)
+    m._reaped_cpu0 = _reaped_cpu()                                # as start_logging() would
+    for step in range(5):
+        for k in kids:
+            k.cpu += 1.0                                          # each child works 1 s per sample
+        values = m._sample_children()
+        assert values['n_children'] == 2
+        assert values['cpu_times_children'] == pytest.approx(5.0 + 2.0 * (step + 1), abs=0.05)
